@@ -10,19 +10,18 @@ pip install pyiqa
 pip install pytorch_lightning==2.0.9.post0
 ```
 
-
-
-
 ```
 
+conda create -n UnderWater python=3.9
+conda activate UnderWater
 
-[//]: # (上传三个文件)
-pip install torch-1.13.0+cu117-cp39-cp39-linux_x86_64.whl
-pip install torchvision-0.14.0+cu117-cp39-cp39-linux_x86_64.whl
-pip install torchaudio-0.13.0+cu117-cp39-cp39-linux_x86_64.whl
+pip install ./ku/torch-1.13.0+cu117-cp39-cp39-linux_x86_64.whl
+pip install ./ku/torchvision-0.14.0+cu117-cp39-cp39-linux_x86_64.whl
+pip install ./ku/torchaudio-0.13.0+cu117-cp39-cp39-linux_x86_64.whl
 
+pip install ./ku/niqe_modelparameters.mat
+pip install pytorch_lightning==2.0.9.post0
 
-pip install torch==1.13.0+cu117 torchvision==0.14.0+cu117 torchaudio==0.13.0 --extra-index-url https://download.pytorch.org/whl/cu117
 ```
 
 
@@ -61,6 +60,9 @@ pip install torch==1.13.0+cu117 torchvision==0.14.0+cu117 torchaudio==0.13.0 --e
 
 
 ## 数据准备
+
+[UIEB数据集下载](https://li-chongyi.github.io/proj_benchmark.html)
+
 
 将UIEB数据集下载到 `./enhance/data/UIEB/` 文件夹中，你将得到三个子文件夹 `raw-890/`、`reference-890/`、`challenging-60/`，结构如下：
 
