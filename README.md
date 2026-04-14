@@ -241,6 +241,15 @@ python ./enhance/evaluate_enhance.py --method_name FIVE_APLUS --folder C60
 python ./enhance/evaluate_enhance.py --method_name UTrans --folder C60
 
 ```
+## 批量训练脚本
+
+
+```
+python run_all_enhance.py
+```
+
+
+
 
 
 # 缺陷检测
@@ -359,10 +368,32 @@ python ./detect/evaluate_yolo.py --model ./detect/runs/train/weights/best.pt --d
 
 
 
+# 串联脚本
+
+```
+水下图像增强 + 缺陷检测串联脚本
+python integrate_pipeline.py --image ./test_data/sample.jpg --enhance_model UIEC2Net --detect_model ./detect/runs/train/weights/best.pt
+    """
+    加载图像增强模型
+    :param model_name: 模型名称（与 ENHANCE_MODELS 中的 key 一致）
+    :param weights_dir: 权重根目录（通常为 PROJECT_ROOT / "enhance" / "weights"）
+    :param device: torch 设备
+    :return: 加载好权重的模型（eval 模式）
+    """
+    """
+    图像预处理：调整尺寸、转换为 tensor、归一化
+    :param img: BGR 图像 (H,W,3)
+    :param target_size: 目标尺寸（正方形）
+    :param input_norm: 是否将像素值归一化到 [-1,1]（根据训练时的设置）
+    :return: 预处理后的 tensor (1,3,H,W)，值域取决于 input_norm
+    """
+
+
+
+```
 
 
 # 引用
-
 
 
 ```
