@@ -275,6 +275,7 @@ corrosion   腐蚀
 python ./detect/scripts/coco_sub.py
 ```
 通过这个程序可以指向性地从一个庞大的多标签数据集中筛选出自己想要的部分标签。
+
 由于YOLO要求数据集的标注ID（缺陷类型）是连续的，因此需要通过下面的脚本优化一下。
 ```
 python ./detect/scripts/remap_coco_category_ids.py ./detect/data/raw/coco-labels_old.json -o ./detect/data/raw/coco-labels.json -s id
@@ -286,7 +287,7 @@ python ./detect/scripts/remap_coco_category_ids.py ./detect/data/raw/coco-labels
 ```
 python ./detect/scripts/move_subset_files.py
 ```
-这会将图片存储在`./detect/data/raw/image`
+这会将图片存储在`./detect/data/raw/images`
 
 然后利用json标注，创建YOLO格式的标注。（.txt文件）
 ```
@@ -303,34 +304,57 @@ python ./detect/scripts/coco2yolo.py ./detect/data/raw/coco-labels.json -o ./det
 #   默认为NONE
 # --copy-images：将图片复制到输出目录的 images/ 子目录中。
 ```
-文件将会保存到`./detect/data/raw/label`，如果选择了复制图片，图片会保存到`./detect/data/raw/image`。
+文件将会保存到`./detect/data/raw/labels`，如果选择了复制图片，图片会保存到`./detect/data/raw/images`。
 
 最后分割数据集，将数据集分割成训练集与测试集。
 ```
 python ./detect/scripts/split_yolo_dataset.py
 ```
+```
+detect/data/
+├─raw
+│  ├─images
+│  └─labels
+└─yolo
+    ├─images
+    │  ├─train
+    │  └─val
+    └─labels
+        ├─train
+        └─val
+```
+
+
+
 
 ## 训练模型
 
-试运行
-```
-python ./detect/test_train.py
-```
 
-训练模型
 ```
 python ./detect/train.py
 ```
+当在CPU上运行时会自动选择测试模式
 
-模型预测
-```
-python ./detect/test_detect.py
-```
-
-模型预测
+## 模型预测
 ```
 python ./detect/detect.py
 ```
+## 模型评估
+
+CPU测试
+```
+python ./detect/evaluate_yolo.py --model ./detect/runs/train/weights/best.pt --data ./detect/data/yolo/data.yaml --device cpu --json ./detect/evaluation_results.json
+```
+GPU
+```
+python ./detect/evaluate_yolo.py --model ./detect/runs/train/weights/best.pt --data ./detect/data/yolo/data.yaml --device cuda --json ./detect/evaluation_results.json
+```
+
+
+
+
+
+
 
 
 
