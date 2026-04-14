@@ -55,7 +55,7 @@ if __name__ == "__main__":
     src_images  ="D:\AA河海\数据集\缺陷识别数据集\LIACi_dataset_pretty\images"
     # 原始 images 目录
     
-    dst_images = "./detect/data/raw/image"
+    dst_images = "./detect/data/raw/images"
     # 目标 images 目录
     # ======================================
 

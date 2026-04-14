@@ -32,11 +32,11 @@ def coco_to_yolo(
         annotations_by_image.setdefault(img_id, []).append(ann)
 
     # 创建输出目录
-    labels_dir = Path(output_dir) / 'label'
+    labels_dir = Path(output_dir) / 'labels'
     labels_dir.mkdir(parents=True, exist_ok=True)
 
     if copy_images and images_dir:
-        images_out_dir = Path(output_dir) / 'image'
+        images_out_dir = Path(output_dir) / 'images'
         images_out_dir.mkdir(parents=True, exist_ok=True)
 
     # 遍历所有图片

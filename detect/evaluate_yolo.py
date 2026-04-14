@@ -1,7 +1,7 @@
 
 """
 YOLOv8 模型评估脚本
-用法: python evaluate_yolo.py --model ./detect/weights/best.pt --data ./detect/data/data.yaml --device cpu --json ./evaluation_results.json
+用法: python ./detect/evaluate_yolo.py --model ./detect/runs/train/weights/best.pt --data ./detect/data/yolo/data.yaml --device cuda --json ./detect/evaluation_results.json
 """
 
 import argparse
@@ -9,8 +9,9 @@ import json
 from pathlib import Path
 from ultralytics import YOLO
 import torch
-
-
+from pathlib import Path
+script_dir = Path(__file__).parent
+output_dir = str(script_dir / "runs" / "detect" / "val")
 def evaluate_model(model_path, data_yaml, device='cpu', conf_thres=0.5, iou_thres=0.5):
     """
     加载 YOLO 模型并在验证集上评估，返回指标字典。
@@ -24,10 +25,10 @@ def evaluate_model(model_path, data_yaml, device='cpu', conf_thres=0.5, iou_thre
         device=device,
         conf=conf_thres,
         iou=iou_thres,
-        save_json=False,  # 不保存 COCO 格式的 JSON
-        plots=False,  # 不生成绘图
-        batch_size=1,
-        workers=0
+        # save_json=False,  # 不保存 COCO 格式的 JSON
+        batch=4 if device=='cpu' else 16,
+        workers=0,
+        save_dir=output_dir
     )
     
     # 提取总体指标
@@ -92,10 +93,9 @@ def evaluate_model(model_path, data_yaml, device='cpu', conf_thres=0.5, iou_thre
 
 def main():
     parser = argparse.ArgumentParser(description="评估 YOLOv8 模型性能并保存 JSON")
-    parser.add_argument("--model", type=str, required=True, help="训练好的模型权重路径 (.pt)")
+    parser.add_argument("--model", type=str, required=True,  help="训练好的模型权重路径 (.pt)")
     parser.add_argument("--data", type=str, required=True, help="数据集配置文件路径 (data.yaml)")
-    parser.add_argument("--device", type=str, default="cpu", choices=["cpu", "0", "cuda"],
-                        help="推理设备 (cpu, cuda, 0)")
+    parser.add_argument("--device", type=str, default="cpu", choices=["cpu", "0", "cuda"], help="推理设备 (cpu, cuda, 0)")
     parser.add_argument("--conf", type=float, default=0.5, help="置信度阈值")
     parser.add_argument("--iou", type=float, default=0.5, help="NMS 的 IoU 阈值")
     parser.add_argument("--json", type=str, default="./evaluation_results.json", help="保存评估结果的 JSON 文件路径")

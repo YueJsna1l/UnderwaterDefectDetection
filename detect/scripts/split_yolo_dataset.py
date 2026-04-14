@@ -14,8 +14,8 @@ def split_yolo_dataset(
     将 YOLO 格式的数据集随机划分为训练集和验证集。
 
     参数:
-        images_dir: 原始图片目录（例如 ./data/yolo/image）
-        labels_dir: 原始标注目录（例如 ./data/yolo/label）
+        images_dir: 原始图片目录（例如 ./data/raw/images）
+        labels_dir: 原始标注目录（例如 ./data/raw/labels）
         output_dir: 输出根目录（例如 ./data/yolo），将在其中创建 images/train, images/val, labels/train, labels/val
         train_ratio: 训练集比例（默认 0.8）
         seed: 随机种子
@@ -68,8 +68,8 @@ if __name__ == "__main__":
     # 假设脚本位于 ./scripts/ 目录下，从项目根目录运行
     # 项目根目录为当前工作目录（例如 DefectDetection/）
     split_yolo_dataset(
-        images_dir="./detect/data/yolo/image",
-        labels_dir="./detect/data/yolo/label",
+        images_dir="./detect/data/raw/images",
+        labels_dir="./detect/data/raw/labels",
         output_dir="./detect/data/yolo",
         train_ratio=0.8
     )

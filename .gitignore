@@ -28,7 +28,7 @@ __pycache__/
 # ================================
 # 训练输出和日志
 # ================================
-runs/
+runs
 # YOLO 训练/检测输出（detect/runs/ 和 enhance/runs/ 如有）
 wandb/
 # Weights & Biases 日志文件夹

@@ -26,7 +26,6 @@ else:
 print(f"📊 训练参数: epochs={epochs}, batch={batch}, imgsz={imgsz}, workers={workers}")
 
 # 3. 确保输出目录的父目录存在（防止保存权重时找不到目录）
-# output_dir = './runs/train'
 output_dir = str(script_dir / "runs" / "train")
 os.makedirs(output_dir, exist_ok=True)
 
