@@ -42,13 +42,14 @@ pip install pytorch_lightning==2.0.9.post0
 
 | 方法        | 发表出处      | 语言      | 论文                                                                                              | 参考代码                                                                                                    |
 |-----------|-----------|---------|-------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
-| Fusion    | 2012 CVPR | MATLAB  | [通过融合增强水下图像与视频](https://ieeexplore.ieee.org/abstract/document/6247661)                          | [Fusion](https://github.com/bilityniu/underwater_image_fusion)                                          |
 | UWCNN     | 2020 PR   | Pytorch | [基于水下场景先验的深度水下图像与视频增强](https://www.sciencedirect.com/science/article/abs/pii/S0031320319303401) | [UWCNN](https://github.com/BIGWangYuDong/UWEnhancement/blob/master/core/Models/UWModels/UWCNN.py)       |
 | UIEC2Net  | 2021 SPIC | Pytorch | [UIEC^2-Net：基于双色彩空间的CNN水下图像增强网络](https://arxiv.org/abs/2103.07138)                              | [UIEC2Net](https://github.com/BIGWangYuDong/UWEnhancement/blob/master/core/Models/UWModels/UIEC2Net.py) |
-| MLLE      | 2022 TIP  | MATLAB  | [通过最小颜色损失与局部自适应对比度增强的水下图像增强](https://ieeexplore.ieee.org/abstract/document/9788535)             | [MLLE](https://github.com/Li-Chongyi/MMLE_code)                                                         |
-| UTrans    | 2023 TIP  | Pytorch | [用于水下图像增强的U型Transformer](https://arxiv.org/abs/2111.11843)                                      | [UTrans](https://github.com/LintaoPeng/U-shape_Transformer_for_Underwater_Image_Enhancement)            |
 | NU2Net    | 2023 AAAI | Pytorch | [水下排序器：学习孰优孰劣以及如何变优](https://arxiv.org/abs/2208.06857)                                          | [NU2Net](https://github.com/RQ-Wu/UnderwaterRanker)                                                     |
 | FiveAPlus | 2023 BMVC | Pytorch | [Five A+ 网络：仅需9K参数实现水下图像增强](https://arxiv.org/abs/2305.08824)                                   | [FiveAPlus](https://github.com/Owen718/FiveAPlus-Network)                                               |
+| UTrans    | 2023 TIP  | Pytorch | [用于水下图像增强的U型Transformer](https://arxiv.org/abs/2111.11843)                                      | [UTrans](https://github.com/LintaoPeng/U-shape_Transformer_for_Underwater_Image_Enhancement)            |
+|           |           |         |                                                                                                 |                                                                                                         |
+| MLLE      | 2022 TIP  | MATLAB  | [通过最小颜色损失与局部自适应对比度增强的水下图像增强](https://ieeexplore.ieee.org/abstract/document/9788535)             | [MLLE](https://github.com/Li-Chongyi/MMLE_code)                                                         |
+| Fusion    | 2012 CVPR | MATLAB  | [通过融合增强水下图像与视频](https://ieeexplore.ieee.org/abstract/document/6247661)                          | [Fusion](https://github.com/bilityniu/underwater_image_fusion)                                          |
 
 **支持的数据集**
 
@@ -259,8 +260,9 @@ python run_all_enhance.py
 ## 数据准备  
 
 ### 选择数据集
-本项目选用了LIACI数据集。
-LIACI数据集包含以下缺陷。
+本项目选用了[LIACi数据集](https://liaci.sintef.cloud/)。
+
+LIACi数据集包含以下缺陷。
 ```text
 sea_chest_grating 
 paint_peel
