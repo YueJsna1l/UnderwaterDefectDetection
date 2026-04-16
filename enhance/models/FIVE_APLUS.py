@@ -90,7 +90,25 @@ class SFDIM(nn.Module):
         imag_main = mix_mag * torch.sin(mix_pha)
         x_out_main = torch.complex(real_main, imag_main)
         x_out_main = torch.abs(torch.fft.irfft2(x_out_main, s=(H, W), norm='backward'))+1e-8
-
+        # 确保尺寸为偶数（FFT 要求）
+        
+        # # 喵
+        # _, _, h, w = x_out_main.shape
+        # pad_h = (h % 2)  # 若 h 为奇数则补1
+        # pad_w = (w % 2)  # 若 w 为奇数则补1
+        # if pad_h or pad_w:
+        #     # 在右下角补零，使尺寸变为偶数
+        #     x_out_main = torch.nn.functional.pad(x_out_main, (0, pad_w, 0, pad_h))
+        # # 执行 irfft2，输出尺寸 s=(H, W) 为原始期望尺寸（偶数）
+        # x_out_main = torch.fft.irfft2(x_out_main, s=(H, W), norm='backward')
+        # x_out_main = torch.abs(x_out_main) + 1e-8
+        # # 如果之前补了零，现在裁剪回原始尺寸
+        # if pad_h or pad_w:
+        #     x_out_main = x_out_main[:, :, :h, :w]
+            
+            
+            
+            
         return   self.Conv2(a*x_out_main+(1-a)*mix)
 
 class FreBlock(nn.Module):

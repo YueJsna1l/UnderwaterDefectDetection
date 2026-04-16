@@ -9,7 +9,6 @@ pip install torch==1.13.0+cu117 torchvision==0.14.0+cu117 torchaudio==0.13.0 -f 
 pip install pyiqa
 pip install pytorch_lightning==2.0.9.post0
 ```
-
 ```
 
 conda create -n UnderWater python=3.9
@@ -26,6 +25,57 @@ pip install pytorch_lightning==2.0.9.post0
 
 
 
+## 新方法
+
+设置清华源
+
+```bash
+conda config --add channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/main/
+conda config --add channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/free/
+conda config --add channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/r/
+conda config --set show_channel_urls yes
+
+pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
+pip config set global.trusted-host pypi.tuna.tsinghua.edu.cn
+```
+
+
+
+在[requirements_gpu.txt](requirements_gpu.txt)文件中保存了环境参数。
+
+```bash
+
+conda create -n UnderWater python=3.9
+conda activate UnderWater
+pip install -r requirements_gpu.txt
+
+```
+
+需要安装pyiqa
+通过`python ./enhance/train_enhance.py --model_name UWCNN --batch_size 16 --epochs 100`调试
+
+```bash
+pip install --no-deps pyiqa
+pip install pyyaml
+
+
+
+
+
+
+
+pip install accelerate addict einops future lmdb openai-clip pre-commit pytest ruff tensorboard yapf huggingface_hub safetensors tokenizers transformers scikit-image timm facexlib sentencepiece
+pip install huggingface_hub safetensors tokenizers transformers
+pip install accelerate addict einops future lmdb openai-clip pre-commit pytest ruff tensorboard yapf
+pip install pytorch-lightning==2.0.9
+
+```
+
+
+
+
+
+还需要将[niqe_modelparameters.mat](ku/niqe_modelparameters.mat)文件存放到`.cache/torch/hub/pyiqa/`
 
 
 

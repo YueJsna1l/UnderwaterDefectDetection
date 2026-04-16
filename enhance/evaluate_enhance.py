@@ -90,9 +90,9 @@ parser.add_argument('--method_name', type=str, default='UIEC2Net',
                     help='method name, any subfolder in ./enhance/data/UIEB/All_Results/')
 parser.add_argument('--folder', type=str, default='T90', choices=['T90', 'C60'],
                     help='options:[T90 or C60]')
-
+parser.add_argument('--precision', type=str, default='high', choices=['highest', 'high', 'medium'])
 hparams = parser.parse_args()
-
+torch.set_float32_matmul_precision(hparams.precision)
 # 喵 确定 GT 路径（仅 T90 需要）
 if hparams.folder == 'T90':
     gt_path = str(SCRIPT_DIR / 'data' / 'UIEB' / 'reference-890') + '/'

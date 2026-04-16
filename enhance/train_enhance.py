@@ -34,7 +34,6 @@ SCRIPT_DIR = Path(__file__).parent
 
 # 在文件开头定义设备
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
 class TrainUIEModel(pl.LightningModule):
     def __init__(self, hparams):
         super(TrainUIEModel, self).__init__()
@@ -163,8 +162,11 @@ def main():
                         help='learning rate schedule, options:[CyclicLR, StepLR]')
     parser.add_argument('--test', type=bool, default=False, help='test mode' )
     parser.add_argument('--wandb', type=bool, default=False, help='wandb')
+    parser.add_argument('--precision', type=str, default='high', choices=['highest', 'high', 'medium'])
     hparams = parser.parse_args()
-
+    
+    torch.set_float32_matmul_precision(hparams.precision)
+    
     seed = 42 
     seed_everything(seed)
     if hparams.wandb:
@@ -180,12 +182,9 @@ def main():
     # checkpoint_path = "./weights/"
     checkpoint_path = str(SCRIPT_DIR / "weights" / hparams.model_name)
     
-    data_root = str(SCRIPT_DIR / "data" / "UIEB")
+    data_root = str(SCRIPT_DIR / "data" )
     train_set = UIEBDataset(data_root, train_flag=True, pred_flag=False, train_size=hparams.crop_size, input_norm=hparams.input_norm)
     test_set = UIEBDataset(data_root, train_flag=False, pred_flag=False, train_size=hparams.crop_size, input_norm=hparams.input_norm)
-    
-
-    
     
     
     train_loader = torch.utils.data.DataLoader(
