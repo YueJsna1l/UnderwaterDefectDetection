@@ -27,23 +27,17 @@ parser.add_argument('--model_name', type=str, default='UIEC2Net',
                     help='model name, options:[UIEC2Net, UTrans, NU2Net, UWCNN, FIVE_APLUS]')
 parser.add_argument('--crop_size', type=int, default=256, help='crop size')
 parser.add_argument('--input_norm', action='store_true', help='norm the input image to [-1,1]')
-parser.add_argument('--precision', type=str, default='high', choices=['highest', 'high', 'medium'])
-
 
 hparams = parser.parse_args()
 
-model_path = script_dir / 'weights' / hparams.model_name / f'{hparams.model_name}.ckpt'
-if not model_path.exists():
-    last_ckpt = script_dir / 'weights' / hparams.model_name / 'last.ckpt'
-    if last_ckpt.exists():
-        model_path = last_ckpt
-        print(f"⚠️ {hparams.model_name}.ckpt not found, using last.ckpt instead.")
-    else:
-        raise FileNotFoundError(f"No checkpoint found for {hparams.model_name} in {script_dir / 'weights' / hparams.model_name}")
+# model_path = script_dir / 'weights' / f'{hparams.model_name}.ckpt'
+# model_path = script_dir / 'weights' / hparams.model_name / f'{hparams.model_name}.ckpt''
+
+model_path = script_dir / 'weights' / hparams.model_name / 'best.ckpt'
 
 test_path = script_dir / 'data' / 'UIEB' / 'All_Results' / hparams.model_name / 'T90'
 pred_path = script_dir / 'data' / 'UIEB' / 'All_Results' / hparams.model_name / 'C60'
-torch.set_float32_matmul_precision(hparams.precision)
+
 if not os.path.exists(test_path):
     os.makedirs(test_path)
 if not os.path.exists(pred_path):
@@ -69,17 +63,9 @@ model_zoos = {
     "FIVE_APLUS": FIVE_APLUSNet,
     "UTrans": UTrans,
     }
-
-
-if hparams.model_name == "FIVE_APLUS":
-    device_cpu = torch.device('cpu')
-    model = model_zoos[hparams.model_name]().to(device_cpu)
-    print("⚠️ FIVE_APLUS 强制使用 CPU")
-else:
-    model = model_zoos[hparams.model_name]().to(device)
-
+# model = model_zoos[hparams.model_name]().cuda()
 # 适配化
-# model = model_zoos[hparams.model_name]().to(device)
+model = model_zoos[hparams.model_name]().to(device)
 # ckpt = torch.load(model_path)
 # 适配CPU
 ckpt = torch.load(model_path, map_location='cpu')
@@ -93,16 +79,8 @@ model.eval()
 print("generate enhanced images for test set (90 images)")
 for idx, (x, y, filename) in tqdm(enumerate(test_loader),total=len(test_loader)):
     with torch.no_grad():
-        
-        if hparams.model_name == "FIVE_APLUS":
-            x = x.to('cpu')
-        else:
-            x = x.to(device)
-        
-        
-        
-        
-        # x = x.to(device)
+        # x = x.cuda()
+        x = x.to(device)
         y_hat = model(x)
         gt_img = y[0].permute(1,2,0).detach().cpu().numpy()
 
@@ -114,13 +92,8 @@ for idx, (x, y, filename) in tqdm(enumerate(test_loader),total=len(test_loader))
 print("generate enhanced images for challenging set (60 images)")
 for idx, (x, y, filename) in tqdm(enumerate(pred_loader),total=len(pred_loader)):
     with torch.no_grad():
-        
-        if hparams.model_name == "FIVE_APLUS":
-            x = x.to('cpu')
-        else:
-            x = x.to(device)
-        
-        # x = x.to(device)
+        # x = x.cuda()
+        x = x.to(device)
         y_hat = model(x)
         pred_img_tensor = normalize_img(y_hat)
         pred_img = pred_img_tensor[0].permute(1,2,0).detach().cpu().numpy()

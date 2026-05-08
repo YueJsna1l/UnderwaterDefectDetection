@@ -9,6 +9,9 @@ pip install torch==1.13.0+cu117 torchvision==0.14.0+cu117 torchaudio==0.13.0 -f 
 pip install pyiqa
 pip install pytorch_lightning==2.0.9.post0
 ```
+
+```bash
+cd UnderwaterDefectDetection
 ```
 
 conda create -n UnderWater python=3.9
@@ -197,8 +200,6 @@ WandB 记录（如果启用）：离线或在线记录训练曲线。
 
 我们在 `./enhance/weights` 文件夹中提供了四个模型在UIEB数据集上训练好的检查点文件：
 
-
-
 ```
 ./enhance/weights/
 ├── FIVE_APLUS.ckpt
@@ -310,8 +311,7 @@ python run_all_enhance.py
 ## 数据准备  
 
 ### 选择数据集
-本项目选用了[LIACi数据集](https://liaci.sintef.cloud/)。
-
+本项目选用了[LIACi](https://liaci.sintef.cloud/)数据集。
 LIACi数据集包含以下缺陷。
 ```text
 sea_chest_grating 
@@ -369,6 +369,17 @@ python ./detect/scripts/coco2yolo.py ./detect/data/raw/coco-labels.json -o ./det
 ```
 文件将会保存到`./detect/data/raw/labels`，如果选择了复制图片，图片会保存到`./detect/data/raw/images`。
 
+各种缺陷的数量不平衡，进行复制。
+```bash
+python ./detect/oversample_yolo.py --data_dir ./detect/data/raw --classes defect corrosion --scale_factor 3
+
+```
+
+
+
+
+
+
 最后分割数据集，将数据集分割成训练集与测试集。
 ```
 python ./detect/scripts/split_yolo_dataset.py
@@ -395,6 +406,8 @@ detect/data/
 
 ```
 python ./detect/train.py
+
+python ./detect/train.py --cls_pw 2.0 --cls 1.0
 ```
 当在CPU上运行时会自动选择测试模式
 
@@ -424,6 +437,18 @@ python ./detect/evaluate_yolo.py --model ./detect/runs/train/weights/best.pt --d
 
 # 串联脚本
 
+```bash
+python integrate.py
+"""
+串联水下图像增强与缺陷检测模块
+功能：对 ./test/before_enhance 中的图像先增强（默认 UWCNN），再使用 YOLO 检测缺陷，
+      增强图像保存到 ./test/after_enhance，检测结果图像保存到 ./test/after_detect。
+"""
+
+```
+
+
+
 ```
 水下图像增强 + 缺陷检测串联脚本
 python integrate_pipeline.py --image ./test_data/sample.jpg --enhance_model UIEC2Net --detect_model ./detect/runs/train/weights/best.pt
@@ -441,7 +466,17 @@ python integrate_pipeline.py --image ./test_data/sample.jpg --enhance_model UIEC
     :param input_norm: 是否将像素值归一化到 [-1,1]（根据训练时的设置）
     :return: 预处理后的 tensor (1,3,H,W)，值域取决于 input_norm
     """
+运行实验
 
+bash
+python integrate.py --mode run
+这将依次增强所有图像、执行两次检测（原始和增强后），并保存结果图像和 JSON 指标文件。
+
+启动对比界面
+
+bash
+python integrate.py --mode gui
+出现窗口，显示当前图像的四组对比（原始图像 | 增强图像 | 无增强检测 | 增强后检测）。可使用“上一组/下一组”按钮浏览所有图像，顶部显示文件名和序号。
 
 
 ```

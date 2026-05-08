@@ -16,23 +16,27 @@ ENHANCE_DIR = PROJECT_ROOT / "enhance"
 MODELS = [
     "UWCNN",
     "UIEC2Net",
-    "NU2Net",
-    "FIVE_APLUS",
-    "UTrans"
+    # "NU2Net",
+    # "FIVE_APLUS",
+    # "UTrans"
 ]
 
 # 训练参数
 BATCH_SIZE = 16
-EPOCHS = 100
+EPOCHS = 500
 
 def is_model_trained(model_name):
     """检查模型是否已经训练过（存在权重文件）"""
     weight_dir = ENHANCE_DIR / "weights" / model_name
     if not weight_dir.exists():
         return False
-    # 检查是否存在任何 .ckpt 文件（last.ckpt 或 epoch*.ckpt）
-    ckpt_files = list(weight_dir.glob("*.ckpt"))
-    return len(ckpt_files) > 0
+    # 仅当 best.ckpt 存在时返回 True
+    best_ckpt_path = weight_dir / "best.ckpt"
+    return best_ckpt_path.exists()
+    
+    # # 检查是否存在任何 .ckpt 文件（last.ckpt 或 epoch*.ckpt）
+    # ckpt_files = list(weight_dir.glob("*.ckpt"))
+    # return len(ckpt_files) > 0
 
 def run_command(cmd, description, ignore_errors=False):
     """执行命令并打印状态，如果 ignore_errors=True，则失败时不退出"""
@@ -67,7 +71,9 @@ def main():
         cmd = (f"python ./enhance/train_enhance.py "
                f"--model_name {model} "
                f"--batch_size {BATCH_SIZE} "
-               f"--epochs {EPOCHS}")
+               f"--epochs {EPOCHS} "
+               f"--note CBAM"
+               )
         success = run_command(cmd, f"训练模型 {model}", ignore_errors=True)
         if not success:
             failed_models.add(model)

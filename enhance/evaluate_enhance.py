@@ -13,7 +13,14 @@ import pyiqa
 # 获取当前脚本所在目录（即 enhance/）
 SCRIPT_DIR = Path(__file__).parent
 
-
+# 模型列表
+MODELS = [
+    "UWCNN",
+    "UIEC2Net",
+    "NU2Net",
+    "FIVE_APLUS",
+    "UTrans"
+]
 # 喵 定义无参考指标计算函数（基于 pyiqa）
 def compute_no_refer_metrics(folder_path, device='cpu'):
     """
@@ -75,9 +82,13 @@ def save_evaluation_results(method_name, folder, metrics):
     # 喵 合并指标（保留原有指标，更新新指标）
     all_results[method_name][folder].update(metrics)
     
-    # 喵 按模型名称排序
-    sorted_results = dict(sorted(all_results.items()))
-    
+    # # 喵 按模型名称排序
+    # sorted_results = dict(sorted(all_results.items()))
+    # 喵 按模型名称排序（使用自定义顺序）
+    sorted_results = {}
+    for model_name in MODELS:
+        if model_name in all_results:
+            sorted_results[model_name] = all_results[model_name]
     # 喵 写入文件（格式化输出）
     with open(json_path, 'w') as f:
         json.dump(sorted_results, f, indent=4, ensure_ascii=False)

@@ -1,8 +1,7 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-
-
+from .attention import ECABlock
 class UWCNN(nn.Module):
     def __init__(self):
         super(UWCNN, self).__init__()
@@ -10,34 +9,39 @@ class UWCNN(nn.Module):
         self._init_weights()
 
     def _init_layers(self):
-        self.conv2d_dehaze1 = nn.Conv2d(3, 16, 3, 1, 1)
+        # 定义基础通道数
+        base_ch = 64  # 原来为 16
+        # base_ch = 32
+        self.conv2d_dehaze1 = nn.Conv2d(3, base_ch, 3, 1, 1)
         self.dehaze1_relu = nn.ReLU(inplace=True)
 
-        self.conv2d_dehaze2 = nn.Conv2d(16, 16, 3, 1, 1)
+        self.conv2d_dehaze2 = nn.Conv2d(base_ch, base_ch, 3, 1, 1)
         self.dehaze2_relu = nn.ReLU(inplace=True)
 
-        self.conv2d_dehaze3 = nn.Conv2d(16, 16, 3, 1, 1)
+        self.conv2d_dehaze3 = nn.Conv2d(base_ch, base_ch, 3, 1, 1)
         self.dehaze3_relu = nn.ReLU(inplace=True)
 
-        self.conv2d_dehaze4 = nn.Conv2d(3+16+16+16, 16, 3, 1, 1)
+        self.conv2d_dehaze4 = nn.Conv2d(3+base_ch*3, base_ch, 3, 1, 1)
         self.dehaze4_relu = nn.ReLU(inplace=True)
 
-        self.conv2d_dehaze5 = nn.Conv2d(16, 16, 3, 1, 1)
+        self.conv2d_dehaze5 = nn.Conv2d(base_ch, base_ch, 3, 1, 1)
         self.dehaze5_relu = nn.ReLU(inplace=True)
 
-        self.conv2d_dehaze6 = nn.Conv2d(16, 16, 3, 1, 1)
+        self.conv2d_dehaze6 = nn.Conv2d(base_ch, base_ch, 3, 1, 1)
         self.dehaze6_relu = nn.ReLU(inplace=True)
 
-        self.conv2d_dehaze7 = nn.Conv2d(51+48, 16, 3, 1, 1)
+        self.conv2d_dehaze7 = nn.Conv2d(3+base_ch*6, base_ch, 3, 1, 1)
         self.dehaze7_relu = nn.ReLU(inplace=True)
 
-        self.conv2d_dehaze8 = nn.Conv2d(16, 16, 3, 1, 1)
+        self.conv2d_dehaze8 = nn.Conv2d(base_ch, base_ch, 3, 1, 1)
         self.dehaze8_relu = nn.ReLU(inplace=True)
 
-        self.conv2d_dehaze9 = nn.Conv2d(16, 16, 3, 1, 1)
+        self.conv2d_dehaze9 = nn.Conv2d(base_ch, base_ch, 3, 1, 1)
         self.dehaze9_relu = nn.ReLU(inplace=True)
+        # 注意力机制
+        self.eca = ECABlock(channel=base_ch)  # base_ch = 64
 
-        self.conv2d_dehaze10 = nn.Conv2d(99+48, 3, 3, 1, 1)
+        self.conv2d_dehaze10 = nn.Conv2d(3 + base_ch*9, 3, 3, 1, 1)
 
     def _init_weights(self):
         for m in self.modules():
@@ -68,6 +72,8 @@ class UWCNN(nn.Module):
 
         dehaze_concat3 = torch.cat([dehaze_concat2, image_conv7, image_conv8, image_conv9], dim=1)
         image_conv10 = self.conv2d_dehaze10(dehaze_concat3)
+        # 应用 ECA增强特征
+        image_conv9 = self.eca(image_conv9)
         out = x + image_conv10
 
         return out

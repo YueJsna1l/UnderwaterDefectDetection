@@ -99,8 +99,9 @@ def main():
     parser.add_argument("--conf", type=float, default=0.5, help="置信度阈值")
     parser.add_argument("--iou", type=float, default=0.5, help="NMS 的 IoU 阈值")
     parser.add_argument("--json", type=str, default="./evaluation_results.json", help="保存评估结果的 JSON 文件路径")
+    parser.add_argument('--precision', type=str, default='high', choices=['highest', 'high', 'medium'])
     args = parser.parse_args()
-    
+    torch.set_float32_matmul_precision(args.precision)
     # 自动选择设备
     if args.device == "cuda" and not torch.cuda.is_available():
         print("CUDA 不可用，将使用 CPU")
