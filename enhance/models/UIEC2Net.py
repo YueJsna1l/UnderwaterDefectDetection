@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-
+from .attention import ECABlock
 
 def function_delta(input):
     out = torch.clamp(input, min=0, max=60)
@@ -107,7 +107,13 @@ class UIEC2Net(nn.Module):
         self.rgb_norm_batch6 = self.norm_batch(64)
         self.rgb_con6 = nn.Conv2d(64, 64, kernel_size=3, stride=1, padding=1)
         self.rgb_con7 = nn.Conv2d(64, 64, kernel_size=1, stride=1, padding=0)
-
+        
+        
+        # 注意力机制
+        self.eca_rgb = ECABlock(channel=64)  # 假设 RGB 分支特征通道为 64
+        self.eca_hsv = ECABlock(channel=64)  # HSV 分支特征通道也为 64
+        
+        
         self.rgb_fuction_down = nn.LeakyReLU(inplace=True)
         self.rgb_fuction_up = nn.ReLU(inplace=True)
 
@@ -167,6 +173,10 @@ class UIEC2Net(nn.Module):
         h = self.rgb_fuction_down(self.rgb_norm_batch4(self.rgb_con4(h)))
         h = self.rgb_fuction_up(self.rgb_norm_batch5(self.rgb_con5(h)))
         h = self.rgb_fuction_up(self.rgb_norm_batch6(self.rgb_con6(h)))  # try to use
+
+        # 注意力机制
+        h = self.eca_rgb(h)
+        
         rgb_out = torch.sigmoid(self.rgb_con7(h))
         rgb_out = rgb_out[:, 0:3, :, :]
         hsv_fromrgbout = self.rgb2hsv(rgb_out)
@@ -181,6 +191,11 @@ class UIEC2Net(nn.Module):
         x3 = self.relu(self.e_conv3(x2))
         x3 = self.maxpool(x3)
         x4 = self.relu(self.e_conv4(x3))
+        
+        
+        # 注意力机制
+        x4 = self.eca_hsv(x4)
+        
         x_r = self.relu(self.e_conv7(x4))
         x_r = self.avagepool(x_r).view(batch_size, -1)
         x_r = self.e_convfc(x_r)
@@ -268,9 +283,7 @@ if __name__ == "__main__":
     model = UIEC2Net().to(device)
 
     
-    # model = UIEC2Net().cuda()
     x = torch.ones([2, 3, 256, 256],device=device)
-    # x = torch.ones([2, 3, 256, 256]).cuda()
 
     y = model(x)
     print(y.shape)

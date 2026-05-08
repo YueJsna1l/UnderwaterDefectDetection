@@ -1,61 +1,59 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-串联水下图像增强与缺陷检测模块
-功能：对 ./test/before_enhance 中的图像先增强（默认 UWCNN），再使用 YOLO 检测缺陷，
-      增强图像保存到 ./test/after_enhance，检测结果图像保存到 ./test/after_detect。
+串联水下图像增强与缺陷检测模块（实验 + 可视化界面）
+用法：
+    python integrate.py --mode run      # 运行完整实验，生成所有结果和评估指标
+    python integrate.py --mode gui      # 启动 GUI 界面，查看结果对比
 """
 
-import os
+import argparse
+import json
 import sys
-import torch
+from pathlib import Path
+
 import cv2
 import numpy as np
-from pathlib import Path
+import torch
+from PIL import Image, ImageTk
+from tkinter import Tk, Label, Button, Frame, LEFT, RIGHT, BOTH
 from ultralytics import YOLO
 
-# ---------------------------- 路径配置（请根据实际情况修改）----------------------------
-# 项目根目录（脚本所在目录）
+# ---------------------------- 固定路径配置（可根据需要修改） ----------------------------
 PROJECT_ROOT = Path(__file__).parent
 
-# 增强模型相关路径
-ENHANCE_WEIGHTS_DIR = PROJECT_ROOT / "enhance" / "weights" / "UWCNN"
-ENHANCE_MODEL_CKPT = ENHANCE_WEIGHTS_DIR / "UWCNN.ckpt"   # UWCNN 权重文件
-ENHANCE_MODEL_CLASS = "UWCNN"   # 使用的增强模型类型
+# 原始图像与标注
+BASE_IMAGES_DIR = PROJECT_ROOT / "test" / "base" / "images"
+BASE_LABELS_DIR = PROJECT_ROOT / "test" / "base" / "labels"
 
-# 检测模型相关路径
+# 实验结果输出目录
+ENHANCED_DIR = PROJECT_ROOT / "test" / "result" / "enhance"          # 增强后的图像
+NOENHANCE_DIR = PROJECT_ROOT / "test" / "result" / "noenhance"      # 无增强的检测结果图
+WITHENHANCE_DIR = PROJECT_ROOT / "test" / "result" / "withenhance"  # 增强后的检测结果图
+INF_DIR = PROJECT_ROOT / "test" / "inf"                             # 评估指标 JSON
+
+# 模型路径
+ENHANCE_MODEL_CKPT = PROJECT_ROOT / "enhance" / "weights" / "UIEC2Net" / "best.ckpt"
 DETECT_WEIGHTS = PROJECT_ROOT / "detect" / "runs" / "train" / "weights" / "best.pt"
 
-# 输入输出文件夹
-INPUT_DIR = PROJECT_ROOT / "test" / "before_enhance"
-ENHANCED_DIR = PROJECT_ROOT / "test" / "after_enhance"
-DETECTED_DIR = PROJECT_ROOT / "test" / "after_detect"
-
-# 图像预处理参数（与训练时保持一致）
-CROP_SIZE = 256          # 裁剪尺寸（UWCNN 训练时使用）
-INPUT_NORM = False       # 是否将输入归一化到 [-1,1]（根据模型要求，UWCNN 通常使用 [0,1]）
+# 图像增强参数（与训练保持一致）
+CROP_SIZE = 256
+INPUT_NORM = False          # 输出 [0,1]
+CONF_THRES = 0.25
 
 # ----------------------------------------------------------------------------------
 
 def get_device():
-    """自动选择设备：如果有 GPU 则使用 cuda，否则使用 cpu"""
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 def load_enhance_model(device):
-    """
-    加载 UWCNN 图像增强模型
-    返回: model (torch.nn.Module), 已设置为 eval 模式并移到 device
-    """
-    # 动态导入 UWCNN 模型类（确保 enhance/models 目录在 Python 路径中）
+    """加载 UIEC2Net+ECA 增强模型"""
     sys.path.insert(0, str(PROJECT_ROOT / "enhance"))
-    from enhance.models.UWCNN import UWCNN
+    from enhance.models.UIEC2Net import UIEC2Net
 
-    model = UWCNN().to(device)
-    # 加载权重
+    model = UIEC2Net().to(device)
     ckpt = torch.load(ENHANCE_MODEL_CKPT, map_location=device)
-    # 处理 checkpoint 的 state_dict 键名（可能以 'model.' 开头）
     state_dict = ckpt.get('state_dict', ckpt)
-    # 移除可能的前缀 'model.'
     new_state_dict = {}
     for k, v in state_dict.items():
         if k.startswith('model.'):
@@ -67,122 +65,245 @@ def load_enhance_model(device):
     print(f"增强模型已加载: {ENHANCE_MODEL_CKPT}")
     return model
 
-def preprocess_image(img_bgr, crop_size=256, norm=False):
-    """
-    将 BGR 图像转换为模型输入 tensor
-    Args:
-        img_bgr: numpy array, shape (H, W, 3), BGR 格式
-        crop_size: 裁剪尺寸（宽高相等）
-        norm: 是否归一化到 [-1,1]（False 表示归一化到 [0,1]）
-    Returns:
-        tensor: (1, 3, crop_size, crop_size), 值域取决于 norm
-    """
-    # 转换为 RGB
+def preprocess_image(img_bgr, crop_size=CROP_SIZE, norm=INPUT_NORM):
     img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
-    # 缩放并裁剪到 crop_size x crop_size
     h, w = img_rgb.shape[:2]
     if h != crop_size or w != crop_size:
         img_rgb = cv2.resize(img_rgb, (crop_size, crop_size))
-    # 归一化到 [0,1]
     img_norm = img_rgb.astype(np.float32) / 255.0
     if norm:
-        # 归一化到 [-1,1]
         img_norm = img_norm * 2.0 - 1.0
-    # 转换为 tensor (C, H, W) 并增加 batch 维度
     img_tensor = torch.from_numpy(img_norm).permute(2, 0, 1).unsqueeze(0)
     return img_tensor
 
-def postprocess_output(tensor, norm=False):
-    """
-    将模型输出 tensor 转换为 BGR 图像
-    Args:
-        tensor: (1, 3, H, W), 值域取决于 norm
-        norm: 是否从 [-1,1] 转换回 [0,1]
-    Returns:
-        img_bgr: numpy array, shape (H, W, 3), BGR 格式
-    """
+def postprocess_output(tensor, norm=INPUT_NORM):
     img = tensor.squeeze(0).permute(1, 2, 0).cpu().detach().numpy()
     if norm:
-        # 从 [-1,1] 转换到 [0,1]
         img = (img + 1.0) / 2.0
-    # 限制范围并转换为 uint8
     img = np.clip(img * 255.0, 0, 255).astype(np.uint8)
-    # RGB 转 BGR
     img_bgr = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
     return img_bgr
 
-def enhance_image(model, img_bgr, device, crop_size=256, input_norm=False):
-    """
-    对单张 BGR 图像进行增强
-    Returns:
-        enhanced_bgr: 增强后的 BGR 图像
-    """
-    # 预处理
-    input_tensor = preprocess_image(img_bgr, crop_size, input_norm)
-    input_tensor = input_tensor.to(device)
+# def enhance_image(model, img_bgr, device):
+#     input_tensor = preprocess_image(img_bgr).to(device)
+#     with torch.no_grad():
+#         output_tensor = model(input_tensor)
+#     return postprocess_output(output_tensor)
+def enhance_image(model, img_bgr, device):
+    orig_h, orig_w = img_bgr.shape[:2]
+    input_tensor = preprocess_image(img_bgr).to(device)   # 预处理时已经 resize 到 256x256
     with torch.no_grad():
         output_tensor = model(input_tensor)
-    # 后处理
-    enhanced_bgr = postprocess_output(output_tensor, input_norm)
+    enhanced_small = postprocess_output(output_tensor)    # 输出 256x256
+    # 放大回原始尺寸
+    enhanced_bgr = cv2.resize(enhanced_small, (orig_w, orig_h), interpolation=cv2.INTER_LINEAR)
     return enhanced_bgr
+def run_experiment():
+    """运行完整串联实验，生成所有结果和评估指标"""
+    # 创建输出目录
+    for d in [ENHANCED_DIR, NOENHANCE_DIR, WITHENHANCE_DIR, INF_DIR]:
+        d.mkdir(parents=True, exist_ok=True)
 
-def main():
-    # 1. 创建输出目录
-    ENHANCED_DIR.mkdir(parents=True, exist_ok=True)
-    DETECTED_DIR.mkdir(parents=True, exist_ok=True)
-
-    # 2. 检查输入目录是否存在且有图片
-    if not INPUT_DIR.exists():
-        print(f"错误：输入目录不存在 {INPUT_DIR}")
-        return
+    # 获取所有图像文件
     image_extensions = ('.jpg', '.jpeg', '.png', '.bmp', '.tif')
-    image_files = [f for f in INPUT_DIR.iterdir() if f.suffix.lower() in image_extensions]
+    image_files = [f for f in BASE_IMAGES_DIR.iterdir() if f.suffix.lower() in image_extensions]
     if not image_files:
-        print(f"警告：输入目录 {INPUT_DIR} 中没有图片文件")
+        print(f"错误：{BASE_IMAGES_DIR} 中没有图片文件")
         return
 
-    # 3. 自动选择设备
     device = get_device()
     print(f"使用设备: {device}")
 
-    # 4. 加载增强模型
-    print("正在加载增强模型...")
+    # 加载模型
+    print("加载增强模型...")
     enhance_model = load_enhance_model(device)
 
-    # 5. 加载检测模型
-    print("正在加载检测模型...")
+    print("加载检测模型...")
     if not DETECT_WEIGHTS.exists():
         print(f"错误：检测模型权重不存在 {DETECT_WEIGHTS}")
         return
     detect_model = YOLO(str(DETECT_WEIGHTS))
     print("检测模型加载成功")
 
-    # 6. 处理每一张图片
+    # 存储指标用于 JSON
+    metrics_noenhance = {}
+    metrics_withenhance = {}
+
     for img_path in image_files:
-        print(f"\n处理图片: {img_path.name}")
-        # 读取原始图像（BGR）
+        name = img_path.stem
+        print(f"\n处理: {name}")
+
+        # 读取原始图像
         img_bgr = cv2.imread(str(img_path))
         if img_bgr is None:
-            print(f"  无法读取图片，跳过")
+            print(f"  无法读取 {img_path.name}，跳过")
             continue
 
-        # 6.1 图像增强
-        enhanced_bgr = enhance_image(enhance_model, img_bgr, device, CROP_SIZE, INPUT_NORM)
-        # 保存增强后的图像
-        enhanced_path = ENHANCED_DIR / img_path.name
-        cv2.imwrite(str(enhanced_path), enhanced_bgr)
-        print(f"  增强图像已保存: {enhanced_path}")
+        # ---- 1. 无增强检测（直接在原始图像上） ----
+        results_no = detect_model(img_bgr, conf=CONF_THRES, save=False)
+        detected_no = results_no[0].plot()
+        save_path_no = NOENHANCE_DIR / f"{name}.jpg"
+        cv2.imwrite(str(save_path_no), detected_no)
+        print(f"  无增强检测保存: {save_path_no}")
 
-        # 6.2 缺陷检测（在增强图像上）
-        results = detect_model(enhanced_bgr, conf=0.25, save=False)
-        # 获取带检测框的图像（BGR）
-        detected_bgr = results[0].plot()  # 直接在原图上绘制
-        # 保存检测结果
-        detected_path = DETECTED_DIR / img_path.name
-        cv2.imwrite(str(detected_path), detected_bgr)
-        print(f"  检测结果已保存: {detected_path}")
+        # 保存原始图像的检测指标（此处需要调用 YOLO 验证模式获取精确 mAP，为简化，只保存检测框数量）
+        # 在实际完整评估中，建议单独运行 yolo val 获得全量指标。这里仅示意保存基础信息。
+        metrics_noenhance[name] = {
+            "num_boxes": len(results_no[0].boxes),
+            "filename": img_path.name
+        }
 
-    print("\n所有图片处理完成！")
+        # ---- 2. 图像增强 ----
+        enhanced_bgr = enhance_image(enhance_model, img_bgr, device)
+        save_path_enh = ENHANCED_DIR / f"{name}.jpg"
+        cv2.imwrite(str(save_path_enh), enhanced_bgr)
+        print(f"  增强图像保存: {save_path_enh}")
+
+        # ---- 3. 增强后检测 ----
+        results_en = detect_model(enhanced_bgr, conf=CONF_THRES, save=False)
+        detected_en = results_en[0].plot()
+        save_path_en = WITHENHANCE_DIR / f"{name}.jpg"
+        cv2.imwrite(str(save_path_en), detected_en)
+        print(f"  增强后检测保存: {save_path_en}")
+
+        metrics_withenhance[name] = {
+            "num_boxes": len(results_en[0].boxes),
+            "filename": img_path.name
+        }
+
+    # 保存评估指标（简化版，仅示例检测框数量；完整指标需要 yolo val 输出 mAP）
+    (INF_DIR / "metrics_noenhance.json").write_text(json.dumps(metrics_noenhance, indent=2))
+    (INF_DIR / "metrics_withenhance.json").write_text(json.dumps(metrics_withenhance, indent=2))
+    print("\n实验完成，结果已保存。")
+
+# ---------------------------- GUI 界面 ----------------------------
+class CompareGUI:
+    def __init__(self, master):
+        self.master = master
+        master.title("水下图像增强与检测对比系统")
+        
+        # 绑定键盘事件
+        master.bind('<KeyPress-a>', self.on_key_press)
+        master.bind('<KeyPress-A>', self.on_key_press)  # 大写 A
+        master.bind('<KeyPress-d>', self.on_key_press)
+        master.bind('<KeyPress-D>', self.on_key_press)  # 大写 D
+        
+        # 获取所有图像名称
+        self.image_files = sorted([f for f in BASE_IMAGES_DIR.glob("*.*") if
+                                   f.suffix.lower() in ('.jpg', '.jpeg', '.png', '.bmp', '.tif')])
+        self.total = len(self.image_files)
+        self.idx = 0
+        
+        if self.total == 0:
+            Label(master, text="没有找到测试图像！请检查 ./test/base/images 目录。").pack()
+            return
+        
+        # 显示当前编号
+        self.info_label = Label(master, text="", font=("Arial", 12))
+        self.info_label.pack(pady=5)
+        
+        # 2x2 网格框架
+        frame = Frame(master)
+        frame.pack(fill=BOTH, expand=True, padx=10, pady=10)
+        
+        self.label_orig = Label(frame, relief="solid", bg="black")
+        self.label_orig.grid(row=0, column=0, padx=5, pady=5, sticky="nsew")
+        self.label_enh = Label(frame, relief="solid", bg="black")
+        self.label_enh.grid(row=0, column=1, padx=5, pady=5, sticky="nsew")
+        self.label_no = Label(frame, relief="solid", bg="black")
+        self.label_no.grid(row=1, column=0, padx=5, pady=5, sticky="nsew")
+        self.label_yes = Label(frame, relief="solid", bg="black")
+        self.label_yes.grid(row=1, column=1, padx=5, pady=5, sticky="nsew")
+        
+        for i in range(2):
+            frame.grid_rowconfigure(i, weight=1)
+            frame.grid_columnconfigure(i, weight=1)
+        
+        # 按钮
+        btn_frame = Frame(master)
+        btn_frame.pack(pady=10)
+        Button(btn_frame, text="上一组", command=self.prev_image).pack(side=LEFT, padx=20)
+        Button(btn_frame, text="下一组", command=self.next_image).pack(side=RIGHT, padx=20)
+        
+        self.update_display()
+    
+    def on_key_press(self, event):
+        """键盘事件处理：A 上一组，D 下一组"""
+        if event.char in ('a', 'A'):
+            self.prev_image()
+        elif event.char in ('d', 'D'):
+            self.next_image()
+    
+    # ... 其他方法保持原样（update_display, show_image, prev_image, next_image）
+
+    def update_display(self):
+        """加载当前索引对应的四张图片并显示"""
+        stem = self.image_files[self.idx].stem
+        self.info_label.config(text=f"第 {self.idx+1} / {self.total} 张  |  文件名: {stem}")
+
+        # 原始图像
+        orig_path = BASE_IMAGES_DIR / f"{stem}.jpg"
+        if not orig_path.exists():
+            # 尝试其他扩展名
+            orig_path = self.image_files[self.idx]
+        self.show_image(orig_path, self.label_orig)
+
+        # 增强图像
+        enh_path = ENHANCED_DIR / f"{stem}.jpg"
+        if enh_path.exists():
+            self.show_image(enh_path, self.label_enh)
+        else:
+            self.label_enh.config(text="增强图像未生成")
+
+        # 无增强检测结果
+        no_path = NOENHANCE_DIR / f"{stem}.jpg"
+        if no_path.exists():
+            self.show_image(no_path, self.label_no)
+        else:
+            self.label_no.config(text="无增强检测结果未生成")
+
+        # 增强后检测结果
+        with_path = WITHENHANCE_DIR / f"{stem}.jpg"
+        if with_path.exists():
+            self.show_image(with_path, self.label_yes)
+        else:
+            self.label_yes.config(text="增强后检测结果未生成")
+
+    def show_image(self, path, label):
+        """加载并显示图片，适应 Label 大小"""
+        img = Image.open(path)
+        # 获取 Label 当前可用尺寸（如果还没有几何信息，先缩放一个默认大小）
+        w = label.winfo_width() if label.winfo_width() > 100 else 400
+        h = label.winfo_height() if label.winfo_height() > 100 else 300
+        img = img.resize((w, h), Image.Resampling.LANCZOS)
+        photo = ImageTk.PhotoImage(img)
+        label.config(image=photo)
+        label.image = photo  # 保持引用
+
+    def prev_image(self):
+        self.idx = (self.idx - 1) % self.total
+        self.update_display()
+
+    def next_image(self):
+        self.idx = (self.idx + 1) % self.total
+        self.update_display()
+
+def launch_gui():
+    root = Tk()
+    app = CompareGUI(root)
+    root.geometry("1200x800")
+    root.mainloop()
+
+def main():
+    parser = argparse.ArgumentParser(description="水下图像增强与检测串联实验")
+    parser.add_argument("--mode", type=str, default="run", choices=["run", "gui"],
+                        help="运行模式：run 执行实验并生成结果；gui 启动可视化对比界面")
+    args = parser.parse_args()
+
+    if args.mode == "run":
+        run_experiment()
+    else:
+        launch_gui()
 
 if __name__ == "__main__":
     main()

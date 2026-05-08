@@ -31,7 +31,9 @@ parser.add_argument('--input_norm', action='store_true', help='norm the input im
 hparams = parser.parse_args()
 
 # model_path = script_dir / 'weights' / f'{hparams.model_name}.ckpt'
-model_path = script_dir / 'weights' / hparams.model_name / f'{hparams.model_name}.ckpt'
+# model_path = script_dir / 'weights' / hparams.model_name / f'{hparams.model_name}.ckpt''
+
+model_path = script_dir / 'weights' / hparams.model_name / 'best.ckpt'
 
 test_path = script_dir / 'data' / 'UIEB' / 'All_Results' / hparams.model_name / 'T90'
 pred_path = script_dir / 'data' / 'UIEB' / 'All_Results' / hparams.model_name / 'C60'

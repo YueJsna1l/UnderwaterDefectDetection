@@ -86,5 +86,31 @@ class UIEBDataset(data.Dataset):
             target = Image.open(result['gt_path']).convert('RGB')
         else:
             target = Image.open(result['image_path']).convert('RGB')
+        
+        # ========== 数据增强（仅训练模式） ==========
+        if self.train_flag and not self.pred_flag:  # 只在训练集上做增强，且不是挑战集
+            # 1. 随机水平翻转
+            if random.random() > 0.5:
+                data = FF.hflip(data)
+                target = FF.hflip(target)
+            # 2. 随机垂直翻转
+            if random.random() > 0.5:
+                data = FF.vflip(data)
+                target = FF.vflip(target)
+            # 3. 随机旋转（-10° ~ 10°）
+            angle = random.uniform(-10, 10)
+            data = FF.rotate(data, angle)
+            target = FF.rotate(target, angle)
+            # 4. 随机颜色抖动（仅对输入图像，不对标签）
+            if random.random() > 0.5:
+                data = FF.adjust_brightness(data, brightness_factor=random.uniform(0.8, 1.2))
+                data = FF.adjust_contrast(data, contrast_factor=random.uniform(0.8, 1.2))
+                data = FF.adjust_saturation(data, saturation_factor=random.uniform(0.8, 1.2))
+        # =========================================
+        
+        
+        
+        
+        
         data, target = self.augData(data, target)
         return data, target, result["filename"]

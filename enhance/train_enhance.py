@@ -1,5 +1,9 @@
-# import os
+
 import os
+from datetime import datetime
+from accelerate import accelerator
+from numba.cuda.vector_types import enable_vector_type_ctor
+
 os.environ["WANDB_MODE"] = "offline"
 
 import wandb
@@ -56,15 +60,12 @@ class TrainUIEModel(pl.LightningModule):
 
         self.ssim_loss = pyiqa.create_metric('ssim', as_loss=True, device=self.device)
         
-        # 这是原代码
-        # vgg_model = vgg16(weights=VGG16_Weights.IMAGENET1K_V1).cuda().eval()
-        vgg_model = vgg16(weights=VGG16_Weights.IMAGENET1K_V1).to(device).eval()
-        # 此处是一个修改
+
+
         # 加载模型并移动到对应设备
         vgg_model = vgg16(weights=VGG16_Weights.IMAGENET1K_V1).to(device).eval()
 
-        # 原代码
-        # vgg_model = vgg16(weights = VGG16_Weights.IMAGENET1K_V1).cuda().eval()
+
         vgg_model = vgg_model.features[:16]
         for param in vgg_model.parameters():
             param.requires_grad = False
@@ -94,18 +95,32 @@ class TrainUIEModel(pl.LightningModule):
                 cycle_momentum=False
                 )
         elif self.lr_config == 'StepLR':
-            scheduler = torch.optim.lr_scheduler.StepLR(
-                optimizer,
-                step_size=30,
-                gamma=0.8
-                )
+            
+            scheduler = torch.optim.lr_scheduler.StepLR(optimizer,step_size=50,gamma=0.8)
 
+        elif self.lr_config == 'CosineAnnealing':  # 新增分支
+            scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+                optimizer,
+                T_max=self.params.epochs,  # 总 epoch 数
+                eta_min=1e-6  # 最终学习率（可选）
+            )
+            #优化UWCNN
         return [optimizer], [scheduler]
 
     def training_step(self, batch, batch_idx):
         x, y, _ = batch
         y_hat = self.forward(x)
-        loss = self.l1_loss(y_hat, y) + 0.2*self.per_loss(y_hat, y)  # - 0.5*self.ssim_loss(y_hat, y)
+        
+        
+        # # UWCNN优化
+        # 加入 SSIM 损失
+        
+        # loss = self.l1_loss(y_hat, y) + 0.05 * self.per_loss(y_hat, y) + 0.1 * self.ssim_loss(y_hat, y)
+
+        loss = self.l1_loss(y_hat, y) + 0.05*self.per_loss(y_hat, y)
+        
+        
+        
 
         self.log('train_loss', loss, sync_dist=True, batch_size=x.shape[0])
         return {'loss': loss}
@@ -160,11 +175,26 @@ def main():
     parser.add_argument('--initlr', type=float, default=0.001, help='learning rate')
     parser.add_argument('--weight_decay', type=float, default=0.000, help='weight decay')
     parser.add_argument('--lr_config', type=str, default="CyclicLR", 
-                        help='learning rate schedule, options:[CyclicLR, StepLR]')
+                        help='learning rate schedule, options:[CyclicLR, StepLR, CosineAnnealing]')
     parser.add_argument('--test', type=bool, default=False, help='test mode' )
     parser.add_argument('--wandb', type=bool, default=False, help='wandb')
+    parser.add_argument('--precision', type=str, default='high', choices=['highest', 'high', 'medium'])
+    parser.add_argument('--note', type=str, default=None,
+                        help='训练备注，用于区分不同批次。默认使用当前时间（月-日-时-分）')
     hparams = parser.parse_args()
+    torch.set_float32_matmul_precision(hparams.precision)
+    # 加速
+    
+    if hparams.note is None:
+        hparams.note = datetime.now().strftime('%m-%d-%H-%M')
+    # UWCNN优化
+    # if hparams.model_name == 'UIEC2Net':
+    hparams.epochs = 500
+    hparams.initlr = 0.0003
+    hparams.lr_config = 'CosineAnnealing'
 
+    
+    
     seed = 42 
     seed_everything(seed)
     if hparams.wandb:
@@ -180,7 +210,7 @@ def main():
     # checkpoint_path = "./weights/"
     checkpoint_path = str(SCRIPT_DIR / "weights" / hparams.model_name)
     
-    data_root = str(SCRIPT_DIR / "data" / "UIEB")
+    data_root = str(SCRIPT_DIR / "data" )
     train_set = UIEBDataset(data_root, train_flag=True, pred_flag=False, train_size=hparams.crop_size, input_norm=hparams.input_norm)
     test_set = UIEBDataset(data_root, train_flag=False, pred_flag=False, train_size=hparams.crop_size, input_norm=hparams.input_norm)
     
@@ -203,13 +233,20 @@ def main():
    
     model = TrainUIEModel(hparams)
     
+    
+
+    
+    
+    
     checkpoint_callback = ModelCheckpoint(
         monitor='psnr',
         dirpath=checkpoint_path,
-        filename='epoch{epoch:02d}-psnr{psnr:.3f}-ssim{ssim:.3f}',
+        filename='epoch{epoch:02d}-psnr{psnr:.3f}-ssim{ssim:.3f}'+f'-{hparams.note}',
+        # filename='best',
         auto_insert_metric_name=False,
         every_n_epochs=1,
-        save_top_k=3,
+        # save_top_k=3,
+        save_top_k=1,
         mode="max",
         save_last=True,
         save_weights_only=True
@@ -223,7 +260,7 @@ def main():
             # devices=[0],
             logger=logger,
             # accelerator='cuda',
-            accelerator='auto',
+            accelerator="auto",
             callbacks=[checkpoint_callback],
             gradient_clip_val=0.5, 
             gradient_clip_algorithm="value",
@@ -235,7 +272,7 @@ def main():
             devices=1,
             # devices=[0],
             logger=logger,
-            accelerator='auto',
+            accelerator="auto",
             # accelerator='cuda',
             callbacks=[checkpoint_callback],
             gradient_clip_val=0.5,
@@ -244,7 +281,7 @@ def main():
             check_val_every_n_epoch=1,
             num_sanity_val_steps=0
         )
-
+        
     trainer.fit(model, train_loader, test_loader)
     
 
